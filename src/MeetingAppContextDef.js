@@ -13,6 +13,7 @@ export const MeetingAppProvider = ({ children }) => {
   const [raisedHandsParticipants, setRaisedHandsParticipants] = useState([]);
   const [sideBarMode, setSideBarMode] = useState(null);
   const [pipMode, setPipMode] = useState(false);
+  const [activeRelayMeetingIds, setActiveRelayMeetingIds] = useState([]);
 
   const useRaisedHandParticipants = () => {
     const raisedHandsParticipantsRef = useRef();
@@ -75,6 +76,7 @@ export const MeetingAppProvider = ({ children }) => {
         selectedSpeaker,
         sideBarMode,
         pipMode,
+        activeRelayMeetingIds,
         isCameraPermissionAllowed,
         isMicrophonePermissionAllowed,
 
@@ -86,6 +88,7 @@ export const MeetingAppProvider = ({ children }) => {
         setSelectedSpeaker,
         setSideBarMode,
         setPipMode,
+        setActiveRelayMeetingIds,
         useRaisedHandParticipants,
         setIsCameraPermissionAllowed,
         setIsMicrophonePermissionAllowed,

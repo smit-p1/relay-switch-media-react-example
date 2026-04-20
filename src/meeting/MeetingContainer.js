@@ -21,6 +21,7 @@ export function MeetingContainer({
     setSelectedMic,
     setSelectedWebcam,
     setSelectedSpeaker,
+    setActiveRelayMeetingIds,
   } = useMeetingAppContext();
 
   const [participantsData, setParticipantsData] = useState([]);
@@ -54,6 +55,7 @@ export function MeetingContainer({
   const [localParticipantAllowedJoin, setLocalParticipantAllowedJoin] = useState(null);
   const [meetingErrorVisible, setMeetingErrorVisible] = useState(false);
   const [meetingError, setMeetingError] = useState(false);
+  const [relayRequestData, setRelayRequestData] = useState(null);
 
   const mMeetingRef = useRef();
   const containerRef = createRef();
@@ -124,6 +126,90 @@ export function MeetingContainer({
     }
   };
 
+  const handleMediaRelayRequestReceived = ({
+    participantId,
+    meetingId,
+    displayName,
+    accept,
+    reject,
+  }) => {
+    setRelayRequestData({
+      participantId,
+      meetingId,
+      displayName,
+      accept,
+      reject,
+    });
+  };
+
+  const handleMediaRelayRequestResponse = ({ decision, decidedBy, meetingId }) => {
+    toast(
+      decision === "accepted"
+        ? `Relay request accepted by ${decidedBy || "host"} for ${meetingId}`
+        : `Relay request rejected by ${decidedBy || "host"} for ${meetingId}`,
+      {
+        position: "bottom-left",
+        autoClose: 4000,
+        hideProgressBar: true,
+        closeButton: false,
+        pauseOnHover: true,
+        draggable: true,
+        progress: undefined,
+        theme: "light",
+      }
+    );
+  };
+
+  const handleMediaRelayStarted = (meetingId) => {
+    setActiveRelayMeetingIds((previous) => {
+      if (previous.includes(meetingId)) {
+        return previous;
+      }
+      return [...previous, meetingId];
+    });
+
+    toast(`Media relay started to ${meetingId}`, {
+      position: "bottom-left",
+      autoClose: 4000,
+      hideProgressBar: true,
+      closeButton: false,
+      pauseOnHover: true,
+      draggable: true,
+      progress: undefined,
+      theme: "light",
+    });
+  };
+
+  const handleMediaRelayStopped = ({ meetingId, reason }) => {
+    setActiveRelayMeetingIds((previous) =>
+      previous.filter((activeMeetingId) => activeMeetingId !== meetingId)
+    );
+
+    toast(`Relay to ${meetingId} stopped (${reason})`, {
+      position: "bottom-left",
+      autoClose: 4000,
+      hideProgressBar: true,
+      closeButton: false,
+      pauseOnHover: true,
+      draggable: true,
+      progress: undefined,
+      theme: "light",
+    });
+  };
+
+  const handleMediaRelayError = ({ meetingId, error }) => {
+    toast(`Relay error on ${meetingId}: ${error}`, {
+      position: "bottom-left",
+      autoClose: 4000,
+      hideProgressBar: true,
+      closeButton: false,
+      pauseOnHover: true,
+      draggable: true,
+      progress: undefined,
+      theme: "light",
+    });
+  };
+
   function onParticipantJoined(participant) {
     // Change quality to low, med or high based on resolution
     participant && participant.setQuality("high");
@@ -151,6 +237,7 @@ export function MeetingContainer({
     setSelectedMic({ id: null, label: null })
     setSelectedWebcam({ id: null, label: null })
     setSelectedSpeaker({ id: null, label: null })
+    setActiveRelayMeetingIds([]);
     onMeetingLeave();
   }
 
@@ -197,6 +284,11 @@ export function MeetingContainer({
     onMeetingLeft,
     onError: _handleOnError,
     onRecordingStateChanged: _handleOnRecordingStateChanged,
+    onMediaRelayRequestReceived: handleMediaRelayRequestReceived,
+    onMediaRelayRequestResponse: handleMediaRelayRequestResponse,
+    onMediaRelayStarted: handleMediaRelayStarted,
+    onMediaRelayStopped: handleMediaRelayStopped,
+    onMediaRelayError: handleMediaRelayError,
   });
 
   const isPresenting = mMeeting.presenterId ? true : false;
@@ -324,6 +416,47 @@ export function MeetingContainer({
           }}
           title={`Error Code: ${meetingError.code}`}
           subTitle={meetingError.message}
+        />
+        <ConfirmBox
+          open={Boolean(relayRequestData)}
+          successText="ACCEPT"
+          rejectText="REJECT"
+          onSuccess={() => {
+            relayRequestData?.accept?.();
+            toast(
+              `Accepted relay request from ${relayRequestData?.displayName || relayRequestData?.participantId}`,
+              {
+                position: "bottom-left",
+                autoClose: 4000,
+                hideProgressBar: true,
+                closeButton: false,
+                pauseOnHover: true,
+                draggable: true,
+                progress: undefined,
+                theme: "light",
+              }
+            );
+            setRelayRequestData(null);
+          }}
+          onReject={() => {
+            relayRequestData?.reject?.();
+            toast(
+              `Rejected relay request from ${relayRequestData?.displayName || relayRequestData?.participantId}`,
+              {
+                position: "bottom-left",
+                autoClose: 4000,
+                hideProgressBar: true,
+                closeButton: false,
+                pauseOnHover: true,
+                draggable: true,
+                progress: undefined,
+                theme: "light",
+              }
+            );
+            setRelayRequestData(null);
+          }}
+          title="Incoming relay request"
+          subTitle={`${relayRequestData?.displayName || relayRequestData?.participantId} wants to relay media from meeting ${relayRequestData?.meetingId}.`}
         />
       </div>
     </div>

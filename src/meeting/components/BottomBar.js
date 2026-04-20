@@ -10,6 +10,8 @@ import {
   CheckIcon,
   ChevronDownIcon,
   EllipsisHorizontalIcon,
+  ArrowsRightLeftIcon,
+  ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 import recordingBlink from "../../static/animations/recording-blink.json";
 import useIsRecording from "../../hooks/useIsRecording";
@@ -33,6 +35,7 @@ import { Dialog, Popover, Transition } from "@headlessui/react";
 import { createPopper } from "@popperjs/core";
 import { useMeetingAppContext } from "../../MeetingAppContextDef";
 import useMediaStream from "../../hooks/useMediaStream";
+import { toast } from "react-toastify";
 
 function PipBTN({ isMobile, isTab }) {
   const { pipMode, setPipMode } = useMeetingAppContext();
@@ -492,7 +495,12 @@ const WebCamBTN = () => {
 };
 
 export function BottomBar({ bottomBarHeight, setIsMeetingLeft }) {
-  const { sideBarMode, setSideBarMode } = useMeetingAppContext();
+  const {
+    sideBarMode,
+    setSideBarMode,
+    activeRelayMeetingIds,
+    setActiveRelayMeetingIds,
+  } = useMeetingAppContext();
   const RaiseHandBTN = ({ isMobile, isTab }) => {
     const { publish } = usePubSub("RAISE_HAND");
     const RaiseHand = () => {
@@ -651,6 +659,386 @@ export function BottomBar({ bottomBarHeight, setIsMeetingLeft }) {
     );
   };
 
+  const RelayMediaBTN = ({ isMobile, isTab }) => {
+    const { requestMediaRelay, stopMediaRelay } = useMeeting();
+    const [isRequestRelayModalOpen, setIsRequestRelayModalOpen] = useState(false);
+    const [isStopRelayModalOpen, setIsStopRelayModalOpen] = useState(false);
+    const [destinationMeetingId, setDestinationMeetingId] = useState("");
+    const [relayKinds, setRelayKinds] = useState(["video", "audio"]);
+
+    const relayKindOptions = [
+      { key: "video", label: "Camera Video" },
+      { key: "audio", label: "Microphone Audio" },
+      { key: "share", label: "Screen Share Video" },
+      { key: "share_audio", label: "Screen Share Audio" },
+    ];
+
+    const toggleKind = (kind) => {
+      setRelayKinds((previousKinds) =>
+        previousKinds.includes(kind)
+          ? previousKinds.filter((item) => item !== kind)
+          : [...previousKinds, kind]
+      );
+    };
+
+    const requestRelay = () => {
+      if (!destinationMeetingId.trim()) {
+        return;
+      }
+
+      const kinds = relayKinds.length ? relayKinds : ["video", "audio"];
+      requestMediaRelay({
+        destinationMeetingId: destinationMeetingId.trim(),
+        kinds,
+      });
+
+      setIsRequestRelayModalOpen(false);
+      setDestinationMeetingId("");
+      setRelayKinds(["video", "audio"]);
+    };
+
+    const stopRelay = (meetingId) => {
+      stopMediaRelay(meetingId);
+      setIsStopRelayModalOpen(false);
+    };
+
+    const hasActiveRelay = activeRelayMeetingIds.length > 0;
+    const actionText = hasActiveRelay ? "Stop Relay" : "Relay Media";
+
+    return (
+      <>
+        {isMobile || isTab ? (
+          <MobileIconButton
+            id="relay-media-btn"
+            tooltipTitle={actionText}
+            buttonText={actionText}
+            isFocused={hasActiveRelay}
+            Icon={ArrowsRightLeftIcon}
+            onClick={() =>
+              hasActiveRelay
+                ? setIsStopRelayModalOpen(true)
+                : setIsRequestRelayModalOpen(true)
+            }
+            badge={hasActiveRelay ? `${activeRelayMeetingIds.length}` : undefined}
+          />
+        ) : (
+          <OutlinedButton
+            Icon={ArrowsRightLeftIcon}
+            onClick={() =>
+              hasActiveRelay
+                ? setIsStopRelayModalOpen(true)
+                : setIsRequestRelayModalOpen(true)
+            }
+            isFocused={hasActiveRelay}
+            tooltip={hasActiveRelay ? "Stop relay media" : "Request relay media"}
+            badge={hasActiveRelay ? `${activeRelayMeetingIds.length}` : undefined}
+          />
+        )}
+
+        <Transition appear show={isRequestRelayModalOpen} as={Fragment}>
+          <Dialog
+            as="div"
+            className="relative z-10"
+            onClose={() => setIsRequestRelayModalOpen(false)}
+          >
+            <Transition.Child
+              as={Fragment}
+              enter="ease-out duration-300"
+              enterFrom="opacity-0"
+              enterTo="opacity-100"
+              leave="ease-in duration-200"
+              leaveFrom="opacity-100"
+              leaveTo="opacity-0"
+            >
+              <div className="fixed inset-0 bg-black bg-opacity-25" />
+            </Transition.Child>
+
+            <div className="fixed inset-0 overflow-y-auto">
+              <div className="flex min-h-full items-center justify-center text-center">
+                <Transition.Child
+                  as={Fragment}
+                  enter="ease-out duration-300"
+                  enterFrom="opacity-0 scale-95"
+                  enterTo="opacity-100 scale-100"
+                  leave="ease-in duration-200"
+                  leaveFrom="opacity-100 scale-100"
+                  leaveTo="opacity-0 scale-95"
+                >
+                  <Dialog.Panel className="w-11/12 max-w-md transform overflow-hidden rounded bg-gray-750 p-4 text-left align-middle shadow-xl transition-all">
+                    <Dialog.Title className="text-base font-medium text-white">
+                      Request relay media
+                    </Dialog.Title>
+                    <div className="mt-3">
+                      <p className="text-sm text-gray-300 mb-2">Destination meeting ID</p>
+                      <input
+                        value={destinationMeetingId}
+                        onChange={(e) => setDestinationMeetingId(e.target.value)}
+                        className="w-full rounded bg-gray-800 px-3 py-2 text-white outline-none border border-gray-600"
+                        placeholder="Enter meeting ID"
+                      />
+                    </div>
+                    <div className="mt-4">
+                      <p className="text-sm text-gray-300 mb-2">Relay kinds</p>
+                      <div className="grid grid-cols-1 gap-2">
+                        {relayKindOptions.map((item) => (
+                          <label key={item.key} className="flex items-center gap-2 text-white">
+                            <input
+                              type="checkbox"
+                              checked={relayKinds.includes(item.key)}
+                              onChange={() => toggleKind(item.key)}
+                            />
+                            <span className="text-sm">{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="mt-6 flex justify-end gap-2">
+                      <button
+                        type="button"
+                        className="rounded px-4 py-2 text-sm font-medium text-white hover:bg-gray-700"
+                        onClick={() => setIsRequestRelayModalOpen(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border border-white bg-transparent px-4 py-2 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
+                        disabled={!destinationMeetingId.trim()}
+                        onClick={requestRelay}
+                      >
+                        Request
+                      </button>
+                    </div>
+                  </Dialog.Panel>
+                </Transition.Child>
+              </div>
+            </div>
+          </Dialog>
+        </Transition>
+
+        <Transition appear show={isStopRelayModalOpen} as={Fragment}>
+          <Dialog
+            as="div"
+            className="relative z-10"
+            onClose={() => setIsStopRelayModalOpen(false)}
+          >
+            <Transition.Child
+              as={Fragment}
+              enter="ease-out duration-300"
+              enterFrom="opacity-0"
+              enterTo="opacity-100"
+              leave="ease-in duration-200"
+              leaveFrom="opacity-100"
+              leaveTo="opacity-0"
+            >
+              <div className="fixed inset-0 bg-black bg-opacity-25" />
+            </Transition.Child>
+
+            <div className="fixed inset-0 overflow-y-auto">
+              <div className="flex min-h-full items-center justify-center text-center">
+                <Transition.Child
+                  as={Fragment}
+                  enter="ease-out duration-300"
+                  enterFrom="opacity-0 scale-95"
+                  enterTo="opacity-100 scale-100"
+                  leave="ease-in duration-200"
+                  leaveFrom="opacity-100 scale-100"
+                  leaveTo="opacity-0 scale-95"
+                >
+                  <Dialog.Panel className="w-11/12 max-w-md transform overflow-hidden rounded bg-gray-750 p-4 text-left align-middle shadow-xl transition-all">
+                    <Dialog.Title className="text-base font-medium text-white">
+                      Stop relay media
+                    </Dialog.Title>
+                    <div className="mt-3">
+                      {activeRelayMeetingIds.length ? (
+                        activeRelayMeetingIds.map((meetingId) => (
+                          <div
+                            key={meetingId}
+                            className="flex items-center justify-between py-2 border-b border-gray-700"
+                          >
+                            <p className="text-sm text-white">{meetingId}</p>
+                            <button
+                              type="button"
+                              className="rounded border border-white bg-transparent px-3 py-1 text-xs font-medium text-white hover:bg-gray-700"
+                              onClick={() => stopRelay(meetingId)}
+                            >
+                              Stop
+                            </button>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-sm text-gray-300">No active relay found.</p>
+                      )}
+                    </div>
+                    <div className="mt-6 flex justify-end">
+                      <button
+                        type="button"
+                        className="rounded px-4 py-2 text-sm font-medium text-white hover:bg-gray-700"
+                        onClick={() => setIsStopRelayModalOpen(false)}
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </Dialog.Panel>
+                </Transition.Child>
+              </div>
+            </div>
+          </Dialog>
+        </Transition>
+      </>
+    );
+  };
+
+  const SwitchToBTN = ({ isMobile, isTab }) => {
+    const { switchTo, stopMediaRelay, meetingId } = useMeeting();
+    const [isSwitchModalOpen, setIsSwitchModalOpen] = useState(false);
+    const [destinationMeetingId, setDestinationMeetingId] = useState("");
+    const [switchToken, setSwitchToken] = useState("");
+
+    const resetSwitchModal = () => {
+      setIsSwitchModalOpen(false);
+      setDestinationMeetingId("");
+      setSwitchToken("");
+    };
+
+    const handleSwitch = () => {
+      const targetMeetingId = destinationMeetingId.trim();
+      const token = switchToken.trim();
+
+      if (!targetMeetingId || targetMeetingId === meetingId) {
+        return;
+      }
+
+      const switchConfig = { meetingId: targetMeetingId };
+      if (token) {
+        switchConfig.token = token;
+      }
+
+      // Keep relay and switch flow independent: end active relays before switching meeting context.
+      activeRelayMeetingIds.forEach((relayMeetingId) => {
+        stopMediaRelay(relayMeetingId);
+      });
+      setActiveRelayMeetingIds([]);
+
+      switchTo(switchConfig);
+      toast(`Switching live stream to ${targetMeetingId}`, {
+        position: "bottom-left",
+        autoClose: 3000,
+        hideProgressBar: true,
+        closeButton: false,
+        pauseOnHover: true,
+        draggable: true,
+        progress: undefined,
+        theme: "light",
+      });
+
+      resetSwitchModal();
+    };
+
+    return (
+      <>
+        {isMobile || isTab ? (
+          <MobileIconButton
+            id="switch-live-stream-btn"
+            tooltipTitle="Switch Live Stream"
+            buttonText="Switch Stream"
+            Icon={ArrowPathIcon}
+            onClick={() => setIsSwitchModalOpen(true)}
+          />
+        ) : (
+          <OutlinedButton
+            Icon={ArrowPathIcon}
+            onClick={() => setIsSwitchModalOpen(true)}
+            tooltip="Switch Live Stream"
+          />
+        )}
+
+        <Transition appear show={isSwitchModalOpen} as={Fragment}>
+          <Dialog
+            as="div"
+            className="relative z-10"
+            onClose={resetSwitchModal}
+          >
+            <Transition.Child
+              as={Fragment}
+              enter="ease-out duration-300"
+              enterFrom="opacity-0"
+              enterTo="opacity-100"
+              leave="ease-in duration-200"
+              leaveFrom="opacity-100"
+              leaveTo="opacity-0"
+            >
+              <div className="fixed inset-0 bg-black bg-opacity-25" />
+            </Transition.Child>
+
+            <div className="fixed inset-0 overflow-y-auto">
+              <div className="flex min-h-full items-center justify-center text-center">
+                <Transition.Child
+                  as={Fragment}
+                  enter="ease-out duration-300"
+                  enterFrom="opacity-0 scale-95"
+                  enterTo="opacity-100 scale-100"
+                  leave="ease-in duration-200"
+                  leaveFrom="opacity-100 scale-100"
+                  leaveTo="opacity-0 scale-95"
+                >
+                  <Dialog.Panel className="w-11/12 max-w-md transform overflow-hidden rounded bg-gray-750 p-4 text-left align-middle shadow-xl transition-all">
+                    <Dialog.Title className="text-base font-medium text-white">
+                      Switch live stream
+                    </Dialog.Title>
+                    <div className="mt-3">
+                      <p className="text-sm text-gray-300 mb-2">Destination meeting ID</p>
+                      <input
+                        value={destinationMeetingId}
+                        onChange={(e) => setDestinationMeetingId(e.target.value)}
+                        className="w-full rounded bg-gray-800 px-3 py-2 text-white outline-none border border-gray-600"
+                        placeholder="Enter meeting ID"
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <p className="text-sm text-gray-300 mb-2">
+                        Token (optional, if you need refresh)
+                      </p>
+                      <input
+                        value={switchToken}
+                        onChange={(e) => setSwitchToken(e.target.value)}
+                        className="w-full rounded bg-gray-800 px-3 py-2 text-white outline-none border border-gray-600"
+                        placeholder="Enter token (optional)"
+                      />
+                    </div>
+                    <p className="mt-3 text-xs text-gray-400">
+                      This moves you to the target meeting. It does not relay media.
+                    </p>
+                    <div className="mt-6 flex justify-end gap-2">
+                      <button
+                        type="button"
+                        className="rounded px-4 py-2 text-sm font-medium text-white hover:bg-gray-700"
+                        onClick={resetSwitchModal}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border border-white bg-transparent px-4 py-2 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-60"
+                        disabled={
+                          !destinationMeetingId.trim() ||
+                          destinationMeetingId.trim() === meetingId
+                        }
+                        onClick={handleSwitch}
+                      >
+                        Switch
+                      </button>
+                    </div>
+                  </Dialog.Panel>
+                </Transition.Child>
+              </div>
+            </div>
+          </Dialog>
+        </Transition>
+      </>
+    );
+  };
+
   const ChatBTN = ({ isMobile, isTab }) => {
     return isMobile || isTab ? (
       <MobileIconButton
@@ -761,7 +1149,9 @@ export function BottomBar({ bottomBarHeight, setIsMeetingLeft }) {
       RAISE_HAND: "RAISE_HAND",
       RECORDING: "RECORDING",
       PIP: "PIP",
+      RELAY_MEDIA: "RELAY_MEDIA",
       MEETING_ID_COPY: "MEETING_ID_COPY",
+      SWITCH_TO: "SWITCH_TO",
     }),
     []
   );
@@ -769,6 +1159,8 @@ export function BottomBar({ bottomBarHeight, setIsMeetingLeft }) {
   const otherFeatures = [
     { icon: BottomBarButtonTypes.RAISE_HAND },
     { icon: BottomBarButtonTypes.PIP },
+    { icon: BottomBarButtonTypes.SWITCH_TO },
+    { icon: BottomBarButtonTypes.RELAY_MEDIA },
     { icon: BottomBarButtonTypes.SCREEN_SHARE },
     { icon: BottomBarButtonTypes.CHAT },
     { icon: BottomBarButtonTypes.PARTICIPANTS },
@@ -848,6 +1240,10 @@ export function BottomBar({ bottomBarHeight, setIsMeetingLeft }) {
                               />
                             ) : icon === BottomBarButtonTypes.PIP ? (
                               <PipBTN isMobile={isMobile} isTab={isTab} />
+                            ) : icon === BottomBarButtonTypes.RELAY_MEDIA ? (
+                              <RelayMediaBTN isMobile={isMobile} isTab={isTab} />
+                            ) : icon === BottomBarButtonTypes.SWITCH_TO ? (
+                              <SwitchToBTN isMobile={isMobile} isTab={isTab} />
                             ) : null}
                           </div>
                         );
@@ -871,6 +1267,8 @@ export function BottomBar({ bottomBarHeight, setIsMeetingLeft }) {
         <MicBTN />
         <WebCamBTN />
         <ScreenShareBTN isMobile={isMobile} isTab={isTab} />
+        <SwitchToBTN isMobile={isMobile} isTab={isTab} />
+        <RelayMediaBTN isMobile={isMobile} isTab={isTab} />
         <PipBTN isMobile={isMobile} isTab={isTab} />
         <LeaveBTN />
       </div>
